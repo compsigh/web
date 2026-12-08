@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import localFont from "next/font/local"
 
+import { Snow } from "@/components/Snow"
 import { Terminal } from "@/components/Terminal"
 import { VercelToolbar } from "@vercel/toolbar/next"
 
@@ -152,6 +153,7 @@ export default function RootLayout({
           {children}
           {shouldInjectToolbar && <VercelToolbar />}
         </main>
+        <Snow />
         <Terminal />
       </body>
     </html>

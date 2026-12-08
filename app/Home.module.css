@@ -1,4 +1,5 @@
 div#background {
+  position: relative;
   pointer-events: none;
   user-select: none;
   animation: fade-in 2s ease forwards;
