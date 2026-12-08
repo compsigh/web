@@ -1,10 +1,21 @@
 div#page {
   max-width: 100vw;
   max-height: 100vh;
+}
+
+/*
+ * Fade the children rather than div#page itself: an opacity animation makes
+ * its element a stacking context, which would lift the video background above
+ * the site-wide <Snow /> layer.
+ */
+div#page > div#marquee-wrapper,
+div#page > div#content,
+div#page > div#background {
   animation: fade-in 1s ease forwards;
 }
 
 div#page > div#background {
+  position: relative;
   pointer-events: none;
   user-select: none;
   z-index: -1;
