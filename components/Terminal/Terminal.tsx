@@ -137,11 +137,16 @@ export function Terminal() {
       else setTerminalEduStyle("full")
     }
 
+    // Touch-first devices (phones, tablets) likely have no physical keyboard
+    // to hit `/` with, regardless of how wide their viewport is
+    const coarsePointerQuery = window.matchMedia("(pointer: coarse)")
+
     const updateTerminalEduVisibility = () => {
-      if (window.innerWidth < 860) {
+      if (window.innerWidth < 860 || coarsePointerQuery.matches) {
         setDisplayTerminalEdu(false)
         setDisplayToggle(true)
       } else {
+        setDisplayToggle(false)
         setDisplayTerminalEdu(true)
         if (hasOpenedTerminal())
           setTimeout(() => setDisplayTerminalEdu(false), 3200)
@@ -152,9 +157,14 @@ export function Terminal() {
     updateTerminalEduVisibility()
     document.addEventListener("keydown", showTerminalListener)
     window.addEventListener("resize", updateTerminalEduVisibility)
+    coarsePointerQuery.addEventListener("change", updateTerminalEduVisibility)
     return () => {
       document.removeEventListener("keydown", showTerminalListener)
       window.removeEventListener("resize", updateTerminalEduVisibility)
+      coarsePointerQuery.removeEventListener(
+        "change",
+        updateTerminalEduVisibility
+      )
     }
   }, [terminalEduStyle, pathname])
 
