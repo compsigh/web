@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { type RefObject, useEffect, useRef } from 'react'
 
 import styles from './Snow.module.css'
 
@@ -54,6 +54,7 @@ const STAR = sprite([
 type Flake = {
   x: number
   y: number
+  near: boolean
   sprite: Sprite
   speed: number
   alpha: number
@@ -63,6 +64,8 @@ type Flake = {
 }
 
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
+// How much farther near flakes shift than far ones under parallax.
+const NEAR_PARALLAX = 1.25
 
 function rand(min: number, max: number) {
   return min + Math.random() * (max - min)
@@ -78,6 +81,7 @@ function createFlake(cols: number, y: number): Flake {
   return {
     x: rand(0, cols),
     y,
+    near,
     sprite: near ? pick([PLUS, CROSS, STAR, STAR]) : pick([PLUS, CROSS]),
     // In grid cells per second, converted from CSS pixels.
     speed: (near ? rand(36, 54) : rand(15, 27)) / PIXEL,
@@ -88,7 +92,16 @@ function createFlake(cols: number, y: number): Flake {
   }
 }
 
-export function Snow() {
+type SnowProps = {
+  // Fill the parent element instead of covering the whole scrolling page.
+  // The site-wide snow hides itself while a contained one is mounted.
+  contained?: boolean
+  // How far far-layer flakes are shifted right, in vw, read every frame.
+  // Near flakes shift NEAR_PARALLAX times as far.
+  parallax?: RefObject<number>
+}
+
+export function Snow({ contained = false, parallax }: SnowProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
@@ -101,6 +114,7 @@ export function Snow() {
     // Flakes live in page coordinates (grid cells from the top of the page),
     // so they scroll with the content. The canvas only covers the viewport
     // plus overscan, and is moved down the page to wherever it's looking.
+    // When contained, the "page" is the parent element and nothing scrolls.
     let cols = 0
     let pageRows = 0
     let canvasRows = 0
@@ -122,16 +136,26 @@ export function Snow() {
 
     function resize() {
       const width = container!.clientWidth
-      // The container is absolutely positioned, so it doesn't count toward
-      // the body's height.
-      const height = Math.max(document.body.offsetHeight, window.innerHeight)
-      container!.style.height = `${height}px`
+      let height: number
+      if (contained) height = container!.clientHeight
+      else {
+        // The container is absolutely positioned, so it doesn't count toward
+        // the body's height.
+        height = Math.max(document.body.offsetHeight, window.innerHeight)
+        container!.style.height = `${height}px`
+      }
 
       const nextCols = Math.ceil(width / PIXEL)
       const nextPageRows = Math.ceil(height / PIXEL)
-      const viewRows = Math.ceil(window.innerHeight / PIXEL)
-      overscanRows = Math.ceil(viewRows * OVERSCAN)
-      const nextCanvasRows = viewRows + overscanRows * 2
+      let nextCanvasRows: number
+      if (contained) {
+        overscanRows = 0
+        nextCanvasRows = nextPageRows
+      } else {
+        const viewRows = Math.ceil(window.innerHeight / PIXEL)
+        overscanRows = Math.ceil(viewRows * OVERSCAN)
+        nextCanvasRows = viewRows + overscanRows * 2
+      }
       if (nextCols !== cols || nextCanvasRows !== canvasRows) {
         canvas!.width = nextCols
         canvas!.height = nextCanvasRows
@@ -173,15 +197,20 @@ export function Snow() {
       last = now
 
       // Snap to the grid so flakes stay put relative to the page.
-      const top = Math.max(
-        0,
-        Math.floor(window.scrollY / PIXEL) - overscanRows
-      )
+      const top = contained
+        ? 0
+        : Math.max(0, Math.floor(window.scrollY / PIXEL) - overscanRows)
       if (top !== canvasTop) {
         canvasTop = top
         canvas!.style.transform = `translateY(${top * PIXEL}px)`
       }
       const bottom = top + canvasRows
+
+      // Shifting while drawing, rather than moving the canvas, lets flakes
+      // wrap around the edges instead of leaving a gap.
+      const shift = parallax
+        ? (parallax.current * window.innerWidth) / 100 / PIXEL
+        : 0
 
       ctx!.clearRect(0, 0, cols, canvasRows)
       ctx!.fillStyle = color
@@ -197,7 +226,11 @@ export function Snow() {
           continue
         }
         if (f.y + f.sprite.r < top || f.y - f.sprite.r >= bottom) continue
-        const x = Math.round(f.x + Math.sin(f.swayPhase) * f.swayAmount)
+        const x = Math.round(
+          f.x +
+            Math.sin(f.swayPhase) * f.swayAmount +
+            shift * (f.near ? NEAR_PARALLAX : 1)
+        )
         const y = Math.round(f.y) - top
         ctx!.globalAlpha = f.alpha
         for (const [dx, dy] of f.sprite.cells)
@@ -226,8 +259,8 @@ export function Snow() {
     }
 
     // The page's height changes on navigation and as content loads.
-    const bodyObserver = new ResizeObserver(resize)
-    bodyObserver.observe(document.body)
+    const sizeObserver = new ResizeObserver(resize)
+    sizeObserver.observe(contained ? container : document.body)
 
     readColor()
     resize()
@@ -237,14 +270,18 @@ export function Snow() {
 
     return () => {
       stop()
-      bodyObserver.disconnect()
+      sizeObserver.disconnect()
       window.removeEventListener('resize', resize)
       motion.removeEventListener('change', onMotionChange)
     }
-  }, [])
+  }, [contained, parallax])
 
   return (
-    <div ref={containerRef} className={styles.snow} aria-hidden>
+    <div
+      ref={containerRef}
+      className={contained ? `${styles.snow} ${styles.contained}` : styles.snow}
+      aria-hidden
+    >
       <canvas ref={canvasRef} className={styles.canvas} />
     </div>
   )

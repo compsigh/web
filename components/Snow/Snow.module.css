@@ -10,6 +10,16 @@ div.snow {
   pointer-events: none;
 }
 
+/* Fills its parent, which sets the stacking and any masking. */
+div.snow.contained {
+  z-index: auto;
+}
+
+/* A page with its own contained snow replaces the site-wide one. */
+:global(body):has(div.contained) div.snow:not(.contained) {
+  display: none;
+}
+
 canvas.canvas {
   position: absolute;
   top: 0;

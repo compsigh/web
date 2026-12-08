@@ -39,11 +39,9 @@ export default async function Community() {
   return (
     <>
       <div id={styles.page}>
-        <div id={styles["marquee-wrapper"]}>
-          <Suspense fallback={<></>}>
-            <Marquee />
-          </Suspense>
-        </div>
+        <Suspense fallback={<></>}>
+          <Marquee />
+        </Suspense>
         <div id={styles.content}>
           <h1 id={styles.title}>Community</h1>
           <ul>

@@ -49,3 +49,15 @@ div#moon-wrapper {
   z-index: 3;
   scale: 0.6;
 }
+
+/* Snow falls only in the sky, over the moon, fading out at the horizon. */
+div#snow-wrapper {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 56%;
+  z-index: 4;
+  pointer-events: none;
+  mask-image: linear-gradient(to top, transparent 5%, black 30%);
+}
