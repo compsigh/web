@@ -37,7 +37,11 @@ div#video-mask {
   z-index: 2;
   overflow: hidden;
   pointer-events: none;
-  background-image: linear-gradient(to top, var(--color-invisible), var(--color-dark) 10%);
+  background-image: linear-gradient(
+    to top,
+    var(--color-invisible),
+    var(--color-dark) 10%
+  );
 }
 
 div#moon-wrapper {

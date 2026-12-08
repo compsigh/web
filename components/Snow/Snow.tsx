@@ -1,8 +1,8 @@
-'use client'
+"use client"
 
-import { type RefObject, useEffect, useRef } from 'react'
+import { type RefObject, useEffect, useRef } from "react"
 
-import styles from './Snow.module.css'
+import styles from "./Snow.module.css"
 
 // CSS pixels per snow pixel. The canvas is drawn at 1/PIXEL resolution and
 // scaled back up with nearest-neighbor, so every flake lands on the grid.
@@ -22,7 +22,7 @@ function sprite(rows: string[]) {
   const cells: [number, number][] = []
   rows.forEach((row, y) =>
     [...row].forEach((c, x) => {
-      if (c === '#') cells.push([x - r, y - r])
+      if (c === "#") cells.push([x - r, y - r])
     })
   )
   return { cells, r }
@@ -63,7 +63,7 @@ type Flake = {
   swayAmount: number
 }
 
-const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)"
 // How much farther near flakes shift than far ones under parallax.
 const NEAR_PARALLAX = 1.25
 
@@ -108,7 +108,7 @@ export function Snow({ contained = false, parallax }: SnowProps) {
   useEffect(() => {
     const container = containerRef.current
     const canvas = canvasRef.current
-    const ctx = canvas?.getContext('2d')
+    const ctx = canvas?.getContext("2d")
     if (!container || !canvas || !ctx) return
 
     // Flakes live in page coordinates (grid cells from the top of the page),
@@ -121,7 +121,7 @@ export function Snow({ contained = false, parallax }: SnowProps) {
     let overscanRows = 0
     let canvasTop = NaN
     const flakes: Flake[] = []
-    let color = ''
+    let color = ""
     let frame = 0
     let last = 0
 
@@ -265,14 +265,14 @@ export function Snow({ contained = false, parallax }: SnowProps) {
     readColor()
     resize()
     onMotionChange()
-    window.addEventListener('resize', resize)
-    motion.addEventListener('change', onMotionChange)
+    window.addEventListener("resize", resize)
+    motion.addEventListener("change", onMotionChange)
 
     return () => {
       stop()
       sizeObserver.disconnect()
-      window.removeEventListener('resize', resize)
-      motion.removeEventListener('change', onMotionChange)
+      window.removeEventListener("resize", resize)
+      motion.removeEventListener("change", onMotionChange)
     }
   }, [contained, parallax])
 
