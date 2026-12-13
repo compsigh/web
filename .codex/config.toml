@@ -1,0 +1,7 @@
+# Keep these project servers in sync with .mcp.json.
+[mcp_servers.next-devtools]
+command = "bunx"
+args = ["next-devtools-mcp@0.3.10"]
+
+[mcp_servers.vercel]
+url = "https://mcp.vercel.com/compsigh/web"
