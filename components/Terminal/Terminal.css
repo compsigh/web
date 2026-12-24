@@ -62,7 +62,9 @@ div#terminal-edu.subtle {
   /* Since chevrons are hidden */
   justify-content: center;
 
-  animation: slide-in 0.2s ease forwards, slide-out 0.2s ease forwards;
+  animation:
+    slide-in 0.2s ease forwards,
+    slide-out 0.2s ease forwards;
   animation-delay: 0s, 3s;
 }
 
@@ -137,8 +139,24 @@ div#terminal-path {
 }
 
 [cmdk-list] {
+  max-height: min(60vh, 480px);
   overflow: auto;
   overscroll-behavior: contain;
+}
+
+span.terminal-item-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+span.terminal-item-meta {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-family: var(--font-ia-writer-mono);
+  font-size: 0.75rem;
+  color: var(--color-light-50);
 }
 
 [cmdk-separator] {

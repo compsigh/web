@@ -4,28 +4,106 @@ import {
   FaDiscord as DiscordIcon,
   FaInstagram as InstagramIcon
 } from "react-icons/fa"
-import { Command } from "cmdk"
+import { Command, defaultFilter } from "cmdk"
 import { DialogTitle } from "@radix-ui/react-dialog"
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden"
 import { usePathname, useRouter } from "next/navigation"
-import { ReactNode, useEffect, useState } from "react"
+import { ReactNode, useEffect, useRef, useState } from "react"
+
+import type { SearchEntry, SearchSection } from "@/functions/search"
 
 import "./Terminal.css"
 
+// Separates an item's searchable title from the suffix that keeps its value unique
+const VALUE_DELIMITER = "\u001f"
+const SEARCH_SECTIONS: SearchSection[] = ["Docs", "Community", "Events", "More"]
+
+/**
+ * Fuzzy-match against an item's title, falling back to a plain substring match against its description, so long descriptions don't fuzzy-match nearly every query.
+ */
+function filter(value: string, search: string, keywords?: string[]) {
+  const [title] = value.split(VALUE_DELIMITER)
+  const titleScore = defaultFilter(title, search)
+  if (titleScore > 0) return titleScore
+
+  const terms = search.toLowerCase().split(/\s+/).filter(Boolean)
+  const description = (keywords ?? []).join(" ").toLowerCase()
+  if (terms.length && terms.every((term) => description.includes(term)))
+    return 0.01
+
+  return 0
+}
+
+function formatDate(timestamp: number) {
+  return new Date(timestamp * 1000)
+    .toLocaleString("en-US", {
+      timeZone: "America/Los_Angeles",
+      month: "short",
+      day: "2-digit",
+      year: "numeric"
+    })
+    .replace(",", "")
+}
+
 function Item({
   children,
+  value,
+  keywords,
   onSelect = () => {},
   disabled = false
 }: {
   children: ReactNode
+  value?: string
+  keywords?: string[]
   onSelect?: (value: string) => void
   disabled?: boolean
 }) {
   return (
-    <Command.Item onSelect={onSelect} disabled={disabled}>
+    <Command.Item
+      value={value}
+      keywords={keywords}
+      onSelect={onSelect}
+      disabled={disabled}
+    >
       {children}
     </Command.Item>
   )
+}
+
+function SearchResults({
+  entries,
+  setOpen
+}: {
+  entries: SearchEntry[]
+  setOpen: (open: boolean) => void
+}) {
+  const router = useRouter()
+  return SEARCH_SECTIONS.map((section) => {
+    const sectionEntries = entries.filter((entry) => entry.section === section)
+    if (sectionEntries.length === 0) return null
+    return (
+      <Command.Group key={section} heading={section}>
+        {sectionEntries.map((entry) => (
+          <Item
+            key={`${entry.href}${entry.date}`}
+            value={`${entry.title}${VALUE_DELIMITER}${entry.href}${entry.date}`}
+            keywords={[entry.description]}
+            onSelect={() => {
+              setOpen(false)
+              router.push(entry.href)
+            }}
+          >
+            <span className="terminal-item-title">{entry.title}</span>
+            {entry.date && (
+              <span className="terminal-item-meta">
+                {formatDate(entry.date)}
+              </span>
+            )}
+          </Item>
+        ))}
+      </Command.Group>
+    )
+  })
 }
 
 function Items({ setOpen }: { setOpen: (open: boolean) => void }) {
@@ -108,13 +186,37 @@ function TerminalToggle() {
 
 export function Terminal() {
   const pathname = usePathname()
-  const [open, setOpen] = useState(false)
+  const [open, setOpenState] = useState(false)
+  const [search, setSearch] = useState("")
+  const [entries, setEntries] = useState<SearchEntry[] | null>(null)
+  const isFetchingEntries = useRef(false)
   const [container, setContainer] = useState<HTMLDivElement | null>(null)
   const [displayToggle, setDisplayToggle] = useState(false)
   const [displayTerminalEdu, setDisplayTerminalEdu] = useState(false)
   const [terminalEduStyle, setTerminalEduStyle] = useState<"subtle" | "full">(
     "full"
   )
+
+  function setOpen(open: boolean) {
+    setOpenState(open)
+    if (!open) setSearch("")
+  }
+
+  // Lazily load the search index the first time the Terminal is opened
+  useEffect(() => {
+    if (!open || entries !== null || isFetchingEntries.current) return
+    isFetchingEntries.current = true
+    fetch("/api/search")
+      .then((response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`)
+        return response.json() as Promise<SearchEntry[]>
+      })
+      .then(setEntries)
+      .catch((error) => console.error("Failed to load search index", error))
+      .finally(() => {
+        isFetchingEntries.current = false
+      })
+  }, [open, entries])
 
   useEffect(() => {
     const hasOpenedTerminal = () => {
@@ -126,7 +228,7 @@ export function Terminal() {
         e.preventDefault()
         if (!hasOpenedTerminal())
           localStorage.setItem("opened-terminal", "true")
-        setOpen(true)
+        setOpenState(true)
         setDisplayTerminalEdu(false)
       }
     }
@@ -201,6 +303,7 @@ export function Terminal() {
           open={open}
           onOpenChange={setOpen}
           label="Terminal navigation"
+          filter={filter}
         >
           <VisuallyHidden>
             <DialogTitle>Terminal navigation</DialogTitle>
@@ -208,9 +311,14 @@ export function Terminal() {
           <Command.List>
             <Command.Empty>No results found</Command.Empty>
             <Items setOpen={setOpen} />
+            {search.trim() !== "" && entries && (
+              <SearchResults entries={entries} setOpen={setOpen} />
+            )}
           </Command.List>
           <div id="terminal-path">~{pathname}</div>
-          {!displayToggle && <Command.Input autoFocus />}
+          {!displayToggle && (
+            <Command.Input autoFocus value={search} onValueChange={setSearch} />
+          )}
         </Command.Dialog>
       </div>
     </>
