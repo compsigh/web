@@ -4,4 +4,4 @@ command = "bunx"
 args = ["next-devtools-mcp@0.3.10"]
 
 [mcp_servers.vercel]
-url = "https://mcp.vercel.com/compsigh/web"
+url = "https://mcp.vercel.com"
