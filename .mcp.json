@@ -4,7 +4,7 @@
       "command": "bunx",
       "args": ["next-devtools-mcp@0.3.10"]
     },
-    "vercel-compsigh": {
+    "vercel": {
       "url": "https://mcp.vercel.com",
       "type": "http"
     }
