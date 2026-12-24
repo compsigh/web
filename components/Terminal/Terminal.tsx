@@ -8,87 +8,130 @@ import { Command } from "cmdk"
 import { DialogTitle } from "@radix-ui/react-dialog"
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden"
 import { usePathname, useRouter } from "next/navigation"
-import { ReactNode, useEffect, useState } from "react"
+import { ReactNode, useEffect, useRef, useState } from "react"
+
+import type { SearchEntry } from "@/functions/search"
+import { rankLinks, rankSections } from "./ranking"
 
 import "./Terminal.css"
 
-function Item({
-  children,
-  onSelect = () => {},
-  disabled = false
+type TerminalLink = {
+  title: string
+  href: string
+  description?: string
+  // UNIX time, in seconds
+  date?: number
+  icon?: ReactNode
+  scroll?: boolean
+}
+
+const PAGES: TerminalLink[] = [
+  { title: "Home", href: "/", scroll: false },
+  { title: "Events", href: "/events" },
+  { title: "Community", href: "/community" },
+  { title: "Docs", href: "/docs" },
+  { title: "Feedback", href: "/feedback" }
+]
+
+const SOCIALS: TerminalLink[] = [
+  { title: "Discord", href: "/discord", icon: <DiscordIcon size={16} /> },
+  { title: "Instagram", href: "/instagram", icon: <InstagramIcon size={16} /> }
+]
+
+function formatDate(timestamp: number) {
+  return new Date(timestamp * 1000)
+    .toLocaleString("en-US", {
+      timeZone: "America/Los_Angeles",
+      month: "short",
+      day: "2-digit",
+      year: "numeric"
+    })
+    .replace(",", "")
+}
+
+function LinkGroup({
+  heading,
+  links,
+  setOpen
 }: {
-  children: ReactNode
-  onSelect?: (value: string) => void
-  disabled?: boolean
+  heading: string
+  links: TerminalLink[]
+  setOpen: (open: boolean) => void
 }) {
+  const router = useRouter()
   return (
-    <Command.Item onSelect={onSelect} disabled={disabled}>
-      {children}
-    </Command.Item>
+    <Command.Group heading={heading}>
+      {links.map((link) => {
+        // cmdk tracks the selected item by value, so it must be unique
+        const value = `${link.href}${link.date ?? ""}`
+        return (
+          <Command.Item
+            key={value}
+            value={value}
+            onSelect={() => {
+              setOpen(false)
+              router.push(link.href, { scroll: link.scroll ?? true })
+            }}
+          >
+            {link.icon}
+            <span className="terminal-item-title">{link.title}</span>
+            {link.date && (
+              <span className="terminal-item-meta">
+                {formatDate(link.date)}
+              </span>
+            )}
+          </Command.Item>
+        )
+      })}
+    </Command.Group>
   )
 }
 
-function Items({ setOpen }: { setOpen: (open: boolean) => void }) {
-  const router = useRouter()
+/**
+ * Filtered and ordered here rather than by cmdk: its sorting reorders DOM nodes by hand, and doesn't reliably order items or groups.
+ * The static groups stay on top; indexed sections follow, ordered by their weighted best match.
+ */
+function Results({
+  query,
+  entries,
+  setOpen
+}: {
+  query: string
+  entries: SearchEntry[]
+  setOpen: (open: boolean) => void
+}) {
+  if (query === "")
+    return (
+      <>
+        <LinkGroup heading="Pages" links={PAGES} setOpen={setOpen} />
+        <Command.Separator />
+        <LinkGroup heading="Socials" links={SOCIALS} setOpen={setOpen} />
+      </>
+    )
+
+  const pages = rankLinks(
+    [...PAGES, ...entries.filter((entry) => entry.section === "Pages")],
+    query
+  ).map(({ link }) => link)
+  const socials = rankLinks(SOCIALS, query).map(({ link }) => link)
+  const sections = rankSections(entries, query)
+
   return (
     <>
-      <Command.Group heading="Pages">
-        <Item
-          onSelect={() => {
-            setOpen(false)
-            router.push("/", { scroll: false })
-          }}
-        >
-          Home
-        </Item>
-        <Item
-          onSelect={() => {
-            setOpen(false)
-            router.push("/events")
-          }}
-        >
-          Events
-        </Item>
-        <Item
-          onSelect={() => {
-            setOpen(false)
-            router.push("/community")
-          }}
-        >
-          Community
-        </Item>
-        <Item
-          onSelect={() => {
-            setOpen(false)
-            router.push("/docs")
-          }}
-        >
-          Docs
-        </Item>
-      </Command.Group>
-
-      <Command.Separator />
-
-      <Command.Group heading="Socials">
-        <Item
-          onSelect={() => {
-            setOpen(false)
-            router.push("/discord")
-          }}
-        >
-          <DiscordIcon size={16} />
-          Discord
-        </Item>
-        <Item
-          onSelect={() => {
-            setOpen(false)
-            router.push("/instagram")
-          }}
-        >
-          <InstagramIcon size={16} />
-          Instagram
-        </Item>
-      </Command.Group>
+      {pages.length > 0 && (
+        <LinkGroup heading="Pages" links={pages} setOpen={setOpen} />
+      )}
+      {socials.length > 0 && (
+        <LinkGroup heading="Socials" links={socials} setOpen={setOpen} />
+      )}
+      {sections.map(({ section, entries }) => (
+        <LinkGroup
+          key={section}
+          heading={section}
+          links={entries}
+          setOpen={setOpen}
+        />
+      ))}
     </>
   )
 }
@@ -108,13 +151,37 @@ function TerminalToggle() {
 
 export function Terminal() {
   const pathname = usePathname()
-  const [open, setOpen] = useState(false)
+  const [open, setOpenState] = useState(false)
+  const [search, setSearch] = useState("")
+  const [entries, setEntries] = useState<SearchEntry[] | null>(null)
+  const isFetchingEntries = useRef(false)
   const [container, setContainer] = useState<HTMLDivElement | null>(null)
   const [displayToggle, setDisplayToggle] = useState(false)
   const [displayTerminalEdu, setDisplayTerminalEdu] = useState(false)
   const [terminalEduStyle, setTerminalEduStyle] = useState<"subtle" | "full">(
     "full"
   )
+
+  function setOpen(open: boolean) {
+    setOpenState(open)
+    if (!open) setSearch("")
+  }
+
+  // Lazily load the search index the first time the Terminal is opened
+  useEffect(() => {
+    if (!open || entries !== null || isFetchingEntries.current) return
+    isFetchingEntries.current = true
+    fetch("/api/search")
+      .then((response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`)
+        return response.json() as Promise<SearchEntry[]>
+      })
+      .then(setEntries)
+      .catch((error) => console.error("Failed to load search index", error))
+      .finally(() => {
+        isFetchingEntries.current = false
+      })
+  }, [open, entries])
 
   useEffect(() => {
     const hasOpenedTerminal = () => {
@@ -126,7 +193,7 @@ export function Terminal() {
         e.preventDefault()
         if (!hasOpenedTerminal())
           localStorage.setItem("opened-terminal", "true")
-        setOpen(true)
+        setOpenState(true)
         setDisplayTerminalEdu(false)
       }
     }
@@ -201,16 +268,23 @@ export function Terminal() {
           open={open}
           onOpenChange={setOpen}
           label="Terminal navigation"
+          shouldFilter={false}
         >
           <VisuallyHidden>
             <DialogTitle>Terminal navigation</DialogTitle>
           </VisuallyHidden>
           <Command.List>
             <Command.Empty>No results found</Command.Empty>
-            <Items setOpen={setOpen} />
+            <Results
+              query={search.trim()}
+              entries={entries ?? []}
+              setOpen={setOpen}
+            />
           </Command.List>
           <div id="terminal-path">~{pathname}</div>
-          {!displayToggle && <Command.Input autoFocus />}
+          {!displayToggle && (
+            <Command.Input autoFocus value={search} onValueChange={setSearch} />
+          )}
         </Command.Dialog>
       </div>
     </>
