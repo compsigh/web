@@ -4,7 +4,7 @@ import { parse as parseYaml } from "yaml"
 
 import type { Frontmatter } from "@/app/[...slug]/page"
 
-export type SearchSection = "Docs" | "Community" | "Events" | "More"
+export type SearchSection = "Pages" | "Docs" | "Community" | "Events"
 
 export type SearchEntry = {
   title: string
@@ -31,12 +31,6 @@ const extraEntries: SearchEntry[] = [
     description: "Documenting the mission & methods of compsigh leadership",
     href: "/docs/framework",
     section: "Docs"
-  },
-  {
-    title: "Feedback",
-    description: "Anonymous feedback for the compsigh leadership team",
-    href: "/feedback",
-    section: "More"
   }
 ]
 
@@ -70,7 +64,7 @@ export async function buildSearchIndex() {
       if (!frontmatter?.title) return null
 
       const segments = file.replace(/\.md$/, "").split(path.sep)
-      const section = sections[segments[0]] ?? "More"
+      const section = sections[segments[0]] ?? "Pages"
       const slug = frontmatter.slug ?? segments.join("/")
       const route = `/${slug}`
 

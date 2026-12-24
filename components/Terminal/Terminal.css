@@ -142,6 +142,32 @@ div#terminal-path {
   max-height: min(60vh, 480px);
   overflow: auto;
   overscroll-behavior: contain;
+
+  /* Keep the scrollbar in its own lane beside the entries, not over them */
+  scrollbar-gutter: stable;
+  padding-right: 8px;
+
+  /* A styled WebKit scrollbar is always shown, unlike macOS overlay scrollbars.
+     Chromium ignores these if `scrollbar-color` is set, hence the @supports below */
+  &::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: var(--color-compsigh-20);
+    border-radius: 3px;
+  }
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  [cmdk-list] {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-compsigh-20) transparent;
+  }
 }
 
 span.terminal-item-title {
@@ -166,7 +192,8 @@ span.terminal-item-meta {
   margin: 4px 0;
 }
 
-*:not([hidden]) + [cmdk-group] {
+/* `~`, not `+`: a hidden group between two visible ones shouldn't eat the gap */
+*:not([hidden]) ~ [cmdk-group] {
   margin-top: 8px;
 }
 

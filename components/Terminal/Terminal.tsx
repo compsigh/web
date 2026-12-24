@@ -4,35 +4,39 @@ import {
   FaDiscord as DiscordIcon,
   FaInstagram as InstagramIcon
 } from "react-icons/fa"
-import { Command, defaultFilter } from "cmdk"
+import { Command } from "cmdk"
 import { DialogTitle } from "@radix-ui/react-dialog"
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden"
 import { usePathname, useRouter } from "next/navigation"
 import { ReactNode, useEffect, useRef, useState } from "react"
 
-import type { SearchEntry, SearchSection } from "@/functions/search"
+import type { SearchEntry } from "@/functions/search"
+import { rankLinks, rankSections } from "./ranking"
 
 import "./Terminal.css"
 
-// Separates an item's searchable title from the suffix that keeps its value unique
-const VALUE_DELIMITER = "\u001f"
-const SEARCH_SECTIONS: SearchSection[] = ["Docs", "Community", "Events", "More"]
-
-/**
- * Fuzzy-match against an item's title, falling back to a plain substring match against its description, so long descriptions don't fuzzy-match nearly every query.
- */
-function filter(value: string, search: string, keywords?: string[]) {
-  const [title] = value.split(VALUE_DELIMITER)
-  const titleScore = defaultFilter(title, search)
-  if (titleScore > 0) return titleScore
-
-  const terms = search.toLowerCase().split(/\s+/).filter(Boolean)
-  const description = (keywords ?? []).join(" ").toLowerCase()
-  if (terms.length && terms.every((term) => description.includes(term)))
-    return 0.01
-
-  return 0
+type TerminalLink = {
+  title: string
+  href: string
+  description?: string
+  // UNIX time, in seconds
+  date?: number
+  icon?: ReactNode
+  scroll?: boolean
 }
+
+const PAGES: TerminalLink[] = [
+  { title: "Home", href: "/", scroll: false },
+  { title: "Events", href: "/events" },
+  { title: "Community", href: "/community" },
+  { title: "Docs", href: "/docs" },
+  { title: "Feedback", href: "/feedback" }
+]
+
+const SOCIALS: TerminalLink[] = [
+  { title: "Discord", href: "/discord", icon: <DiscordIcon size={16} /> },
+  { title: "Instagram", href: "/instagram", icon: <InstagramIcon size={16} /> }
+]
 
 function formatDate(timestamp: number) {
   return new Date(timestamp * 1000)
@@ -45,128 +49,89 @@ function formatDate(timestamp: number) {
     .replace(",", "")
 }
 
-function Item({
-  children,
-  value,
-  keywords,
-  onSelect = () => {},
-  disabled = false
-}: {
-  children: ReactNode
-  value?: string
-  keywords?: string[]
-  onSelect?: (value: string) => void
-  disabled?: boolean
-}) {
-  return (
-    <Command.Item
-      value={value}
-      keywords={keywords}
-      onSelect={onSelect}
-      disabled={disabled}
-    >
-      {children}
-    </Command.Item>
-  )
-}
-
-function SearchResults({
-  entries,
+function LinkGroup({
+  heading,
+  links,
   setOpen
 }: {
-  entries: SearchEntry[]
+  heading: string
+  links: TerminalLink[]
   setOpen: (open: boolean) => void
 }) {
   const router = useRouter()
-  return SEARCH_SECTIONS.map((section) => {
-    const sectionEntries = entries.filter((entry) => entry.section === section)
-    if (sectionEntries.length === 0) return null
-    return (
-      <Command.Group key={section} heading={section}>
-        {sectionEntries.map((entry) => (
-          <Item
-            key={`${entry.href}${entry.date}`}
-            value={`${entry.title}${VALUE_DELIMITER}${entry.href}${entry.date}`}
-            keywords={[entry.description]}
+  return (
+    <Command.Group heading={heading}>
+      {links.map((link) => {
+        // cmdk tracks the selected item by value, so it must be unique
+        const value = `${link.href}${link.date ?? ""}`
+        return (
+          <Command.Item
+            key={value}
+            value={value}
             onSelect={() => {
               setOpen(false)
-              router.push(entry.href)
+              router.push(link.href, { scroll: link.scroll ?? true })
             }}
           >
-            <span className="terminal-item-title">{entry.title}</span>
-            {entry.date && (
+            {link.icon}
+            <span className="terminal-item-title">{link.title}</span>
+            {link.date && (
               <span className="terminal-item-meta">
-                {formatDate(entry.date)}
+                {formatDate(link.date)}
               </span>
             )}
-          </Item>
-        ))}
-      </Command.Group>
-    )
-  })
+          </Command.Item>
+        )
+      })}
+    </Command.Group>
+  )
 }
 
-function Items({ setOpen }: { setOpen: (open: boolean) => void }) {
-  const router = useRouter()
+/**
+ * Filtered and ordered here rather than by cmdk: its sorting reorders DOM nodes by hand, and doesn't reliably order items or groups.
+ * The static groups stay on top; indexed sections follow, ordered by their weighted best match.
+ */
+function Results({
+  query,
+  entries,
+  setOpen
+}: {
+  query: string
+  entries: SearchEntry[]
+  setOpen: (open: boolean) => void
+}) {
+  if (query === "")
+    return (
+      <>
+        <LinkGroup heading="Pages" links={PAGES} setOpen={setOpen} />
+        <Command.Separator />
+        <LinkGroup heading="Socials" links={SOCIALS} setOpen={setOpen} />
+      </>
+    )
+
+  const pages = rankLinks(
+    [...PAGES, ...entries.filter((entry) => entry.section === "Pages")],
+    query
+  ).map(({ link }) => link)
+  const socials = rankLinks(SOCIALS, query).map(({ link }) => link)
+  const sections = rankSections(entries, query)
+
   return (
     <>
-      <Command.Group heading="Pages">
-        <Item
-          onSelect={() => {
-            setOpen(false)
-            router.push("/", { scroll: false })
-          }}
-        >
-          Home
-        </Item>
-        <Item
-          onSelect={() => {
-            setOpen(false)
-            router.push("/events")
-          }}
-        >
-          Events
-        </Item>
-        <Item
-          onSelect={() => {
-            setOpen(false)
-            router.push("/community")
-          }}
-        >
-          Community
-        </Item>
-        <Item
-          onSelect={() => {
-            setOpen(false)
-            router.push("/docs")
-          }}
-        >
-          Docs
-        </Item>
-      </Command.Group>
-
-      <Command.Separator />
-
-      <Command.Group heading="Socials">
-        <Item
-          onSelect={() => {
-            setOpen(false)
-            router.push("/discord")
-          }}
-        >
-          <DiscordIcon size={16} />
-          Discord
-        </Item>
-        <Item
-          onSelect={() => {
-            setOpen(false)
-            router.push("/instagram")
-          }}
-        >
-          <InstagramIcon size={16} />
-          Instagram
-        </Item>
-      </Command.Group>
+      {pages.length > 0 && (
+        <LinkGroup heading="Pages" links={pages} setOpen={setOpen} />
+      )}
+      {socials.length > 0 && (
+        <LinkGroup heading="Socials" links={socials} setOpen={setOpen} />
+      )}
+      {sections.map(({ section, entries }) => (
+        <LinkGroup
+          key={section}
+          heading={section}
+          links={entries}
+          setOpen={setOpen}
+        />
+      ))}
     </>
   )
 }
@@ -303,17 +268,18 @@ export function Terminal() {
           open={open}
           onOpenChange={setOpen}
           label="Terminal navigation"
-          filter={filter}
+          shouldFilter={false}
         >
           <VisuallyHidden>
             <DialogTitle>Terminal navigation</DialogTitle>
           </VisuallyHidden>
           <Command.List>
             <Command.Empty>No results found</Command.Empty>
-            <Items setOpen={setOpen} />
-            {search.trim() !== "" && entries && (
-              <SearchResults entries={entries} setOpen={setOpen} />
-            )}
+            <Results
+              query={search.trim()}
+              entries={entries ?? []}
+              setOpen={setOpen}
+            />
           </Command.List>
           <div id="terminal-path">~{pathname}</div>
           {!displayToggle && (
