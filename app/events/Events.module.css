@@ -23,7 +23,10 @@ div#page > div#content > h1 {
   top: 30%;
 }
 
-div#page > div#twinkle-wrapper {
+div#twinkle-wrapper {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
   animation: fade-in 1s ease forwards;
 }
 

@@ -79,10 +79,10 @@ export default async function Events() {
 
   return (
     <>
+      <div id={styles["twinkle-wrapper"]}>
+        <Twinkle position="left" />
+      </div>
       <div id={styles.page}>
-        <div id={styles["twinkle-wrapper"]}>
-          <Twinkle position="left" />
-        </div>
         <div id={styles.content}>
           <h1 id={styles.title}>Events</h1>
           <EventList now={NowEvents} upcoming={UpcomingEvents} past={PastEvents} />
