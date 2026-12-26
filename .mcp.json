@@ -5,7 +5,7 @@
       "args": ["next-devtools-mcp@0.3.10"]
     },
     "vercel": {
-      "url": "https://mcp.vercel.com/compsigh/web",
+      "url": "https://mcp.vercel.com",
       "type": "http"
     }
   }
